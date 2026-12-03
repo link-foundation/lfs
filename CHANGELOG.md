@@ -70,6 +70,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+
+## [0.22.0] - 2026-12-03
+
+### Added
+
+- Publish C# and JavaScript bindings for formatting and opening LFS images, working with files and directories, and querying and changing the embedded links store.
+
 ## [0.21.1] - 2026-10-22
 
 ### Fixed
