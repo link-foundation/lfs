@@ -592,6 +592,12 @@ fn cargo_manifest_uses_narrow_include_allowlist() {
         manifest.contains("\"src/**/*.rs\""),
         "include allowlist should ship the crate sources"
     );
+    for root_file in ["README.md", "LICENSE", "CHANGELOG.md"] {
+        assert!(
+            manifest.contains(&format!("\"/{root_file}\"")),
+            "include allowlist should match {root_file} only at the crate root"
+        );
+    }
     // Docs, case studies, changelog fragments, scripts, and experiments must not
     // be opted into the published archive.
     for excluded in ["\"docs/", "\"changelog.d/", "\"scripts/", "\"experiments/"] {
