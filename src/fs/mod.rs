@@ -223,11 +223,17 @@ const fn record_size(layout: Layout) -> usize {
 }
 
 fn read_superblock(device: &mut dyn BlockDevice) -> Result<Superblock> {
+    if device.len_bytes() < u64::from(MIN_BLOCK_SIZE) {
+        return Err(Error::corrupt("device is too small to hold a volume"));
+    }
     let mut head = vec![0u8; MIN_BLOCK_SIZE as usize];
     device.read_at(0, &mut head)?;
     let block_size = Superblock::peek_block_size(&head)
         .filter(|size| (MIN_BLOCK_SIZE..=MAX_BLOCK_SIZE).contains(size) && size.is_power_of_two())
         .ok_or_else(|| Error::corrupt("not an LFS image (bad magic)"))?;
+    if device.len_bytes() < u64::from(block_size) {
+        return Err(Error::corrupt("truncated superblock"));
+    }
     Superblock::decode(&journal::read_block(device, 0, block_size as usize)?)
 }
 
@@ -284,8 +290,7 @@ fn recover(device: &mut dyn BlockDevice, writable: bool) -> Result<bool> {
 }
 
 impl<D: BlockDevice> Fs<D> {
-    /// Creates a new volume on `device`.
-    pub fn format(mut device: D, options: &FormatOptions, label: &str) -> Result<Self> {
+    pub(crate) fn validate_format(len: u64, options: &FormatOptions) -> Result<(u64, u64)> {
         let block_size = options.block_size;
         if !(MIN_BLOCK_SIZE..=MAX_BLOCK_SIZE).contains(&block_size) || !block_size.is_power_of_two()
         {
@@ -293,8 +298,7 @@ impl<D: BlockDevice> Fs<D> {
                 "block size must be a power of two within {MIN_BLOCK_SIZE}..={MAX_BLOCK_SIZE}"
             )));
         }
-        let bs = block_size as usize;
-        let total = device.len_bytes() / u64::from(block_size);
+        let total = len / u64::from(block_size);
         if total < MIN_BLOCKS {
             return Err(Error::invalid(format!(
                 "the device holds {total} blocks; at least {MIN_BLOCKS} are needed"
@@ -308,6 +312,14 @@ impl<D: BlockDevice> Fs<D> {
                 "the journal needs at least 3 blocks and at most half of the device",
             ));
         }
+        Ok((total, journal_blocks))
+    }
+
+    /// Creates a new volume on `device`.
+    pub fn format(mut device: D, options: &FormatOptions, label: &str) -> Result<Self> {
+        let block_size = options.block_size;
+        let bs = block_size as usize;
+        let (total, journal_blocks) = Self::validate_format(device.len_bytes(), options)?;
         let journal = Journal {
             start: 1,
             blocks: journal_blocks,

@@ -835,6 +835,7 @@ jobs:
     outputs:
       docker_enabled: ${{ steps.dockerhub.outputs.enabled }}
       release_version: ${{ steps.release-metadata.outputs.version }}
+      bindings_version: ${{ steps.github-release.outcome == 'success' && steps.release-metadata.outputs.version || '' }}
     concurrency:
       group: ${{ github.workflow }}-main-write
       cancel-in-progress: false
@@ -980,6 +981,7 @@ jobs:
           echo "version=$release_version" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
+        id: github-release
         if: |
           steps.check.outputs.should_release == 'true' && (
             steps.check.outputs.crate_published == 'true' ||
@@ -1008,6 +1010,7 @@ jobs:
     outputs:
       docker_enabled: ${{ steps.dockerhub.outputs.enabled }}
       release_version: ${{ steps.version.outputs.new_version }}
+      bindings_version: ${{ steps.github-release.outcome == 'success' && steps.version.outputs.new_version || '' }}
     concurrency:
       group: ${{ github.workflow }}-main-write
       cancel-in-progress: false
@@ -1116,6 +1119,7 @@ jobs:
           echo "docker_hub_url=https://hub.docker.com/r/${DOCKERHUB_IMAGE}" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
+        id: github-release
         if: |
           (steps.version.outputs.version_committed == 'true' ||
             steps.version.outputs.already_released == 'true') &&
@@ -1134,6 +1138,21 @@ jobs:
             release_args+=(--docker-hub-url "$DOCKER_HUB_URL")
           fi
           rust-script scripts/create-github-release.rs "${release_args[@]}"
+
+  # Build both language packages from the same tag that produced the crate.
+  publish-bindings:
+    name: Release language bindings
+    needs: [auto-release, manual-release]
+    if: |
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.auto-release.outputs.bindings_version != '' || needs.manual-release.outputs.bindings_version != '')
+    # Use the local workflow path supported by the repository's Actionlint.
+    uses: ./.github/workflows/bindings.yml # zizmor: ignore[self-repository]
+    with:
+      release_version: ${{ needs.auto-release.outputs.bindings_version || needs.manual-release.outputs.bindings_version }}
+    secrets:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
 
   # Build each architecture on a native runner. Publishing by digest lets both
   # builds run in parallel without racing to update a shared image tag.
@@ -1435,6 +1454,7 @@ jobs:
       - build
       - auto-release
       - manual-release
+      - publish-bindings
       - docker-publish
       - docker-merge-manifest
       - changelog-pr

@@ -1,0 +1,18 @@
+{
+  "size": 2097152,
+  "blockSize": 2048,
+  "layout": "split",
+  "nameEncoding": "packed",
+  "label": "Conformance",
+  "dir": "café",
+  "file": "draft",
+  "renamed": "résumé",
+  "extra": "extra",
+  "payload": [0, 76, 255, 70, 83, 10, 0],
+  "offset": 3,
+  "fileMode": 416,
+  "atime": "-123456789",
+  "mtime": "1700000000000000001",
+  "endpoint": "18446744073709551615",
+  "temporaryEndpoint": "18446744073709551614"
+}

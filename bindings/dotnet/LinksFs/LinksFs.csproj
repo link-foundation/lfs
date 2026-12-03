@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>Managed bindings for Links File System volume images</Description>
+    <PackageId>LinksFs</PackageId>
+    <PackageLicenseExpression>Unlicense</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/link-foundation/lfs</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/link-foundation/lfs</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../README.md;../../abi.md;../../links_fs.h" Pack="true" PackagePath="%(Filename)%(Extension)" />
+    <None Include="$(NativeRoot)/runtimes/**/*" Pack="true"
+          PackagePath="runtimes/%(RecursiveDir)%(Filename)%(Extension)" Condition="'$(NativeRoot)' != ''" />
+  </ItemGroup>
+</Project>

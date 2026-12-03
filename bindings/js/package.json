@@ -1,0 +1,17 @@
+{
+  "name": "links-fs",
+  "description": "Operate on Links File System volume images in Node and browsers",
+  "license": "Unlicense",
+  "repository": "github:link-foundation/lfs",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "exports": {
+    ".": {
+      "node": "./node.mjs",
+      "default": "./index.mjs"
+    }
+  },
+  "files": ["index.mjs", "node.mjs", "links_fs.wasm", "runtimes", "abi.md", "links_fs.h"],
+  "optionalDependencies": { "koffi": "^3.4.0" },
+  "publishConfig": { "access": "public" }
+}

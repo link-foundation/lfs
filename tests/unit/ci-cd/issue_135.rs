@@ -112,6 +112,22 @@ fn every_job_declares_a_timeout_backstop() {
     for name in workflow_names() {
         let content = workflow(&name);
         for job in jobs(&content) {
+            // GitHub applies timeouts to runner jobs inside reusable workflows.
+            if let Some(callee) = job.body.lines().find_map(|line| {
+                line.strip_prefix("    uses: ./.github/workflows/")?
+                    .split_whitespace()
+                    .next()
+            }) {
+                assert!(
+                    workflow_names().iter().any(|name| name == callee)
+                        && workflow(callee)
+                            .lines()
+                            .any(|line| line == "  workflow_call:"),
+                    "job {:?} in {name} must call a local reusable workflow with checked timeouts",
+                    job.name
+                );
+                continue;
+            }
             assert!(
                 job_timeout_minutes(&job.body).is_some(),
                 "job {:?} in {name} has no timeout-minutes; an unbounded job can hang \
