@@ -113,11 +113,11 @@ fn every_job_declares_a_timeout_backstop() {
         let content = workflow(&name);
         for job in jobs(&content) {
             // GitHub applies timeouts to runner jobs inside reusable workflows.
-            if let Some(callee) = job
-                .body
-                .lines()
-                .find_map(|line| line.strip_prefix("    uses: ./.github/workflows/"))
-            {
+            if let Some(callee) = job.body.lines().find_map(|line| {
+                line.strip_prefix("    uses: ./.github/workflows/")?
+                    .split_whitespace()
+                    .next()
+            }) {
                 assert!(
                     workflow_names().iter().any(|name| name == callee)
                         && workflow(callee)

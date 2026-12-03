@@ -113,9 +113,10 @@ jobs:
           cargo rustc --locked --release --lib --no-default-features --features bindings --target wasm32-unknown-unknown --crate-type cdylib
           bash bindings/package.sh native target/wasm32-unknown-unknown/release/links_fs.wasm dist
       - name: Install the packages and check on-disk compatibility
-        run: |
+        # Install the tarball produced by this run in a fresh consumer project.
+        run: | # zizmor: ignore[adhoc-packages]
           version=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[0].version')
-          npm install --prefix "$RUNNER_TEMP/links-fs-consumer" "./dist/links-fs-$version.tgz" --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/links-fs-consumer" "./dist/links-fs-$version.tgz" --ignore-scripts --no-audit --no-fund
           dotnet build bindings/dotnet/Conformance -c Release -p:BindingVersion="$version" \
             --source "$PWD/dist" --source https://api.nuget.org/v3/index.json
           CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked --example bindings_conformance --bin lfs
@@ -162,16 +163,17 @@ jobs:
           done
           exit "$missing"
       - name: Publish npm package
+        # Use the repository's registry credentials to support the first release.
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
+        run: | # zizmor: ignore[use-trusted-publishing]
           if [[ $(npm view "links-fs@$RELEASE_VERSION" version) != "$RELEASE_VERSION" ]]; then
             npm publish "dist/links-fs-$RELEASE_VERSION.tgz"
           fi
       - name: Publish NuGet package
         env:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-        run: dotnet nuget push "dist/LinksFs.$RELEASE_VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        run: dotnet nuget push "dist/LinksFs.$RELEASE_VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate # zizmor: ignore[use-trusted-publishing]
 
   pipeline-status:
     name: Bindings Pipeline Status

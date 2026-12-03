@@ -1146,7 +1146,8 @@ jobs:
     if: |
       !cancelled() && github.ref == 'refs/heads/main' &&
       (needs.auto-release.outputs.bindings_version != '' || needs.manual-release.outputs.bindings_version != '')
-    uses: ./.github/workflows/bindings.yml
+    # Use the local workflow path supported by the repository's Actionlint.
+    uses: ./.github/workflows/bindings.yml # zizmor: ignore[self-repository]
     with:
       release_version: ${{ needs.auto-release.outputs.bindings_version || needs.manual-release.outputs.bindings_version }}
     secrets:

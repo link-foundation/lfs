@@ -205,11 +205,12 @@ fn release_workflow_jobs_have_explicit_timeouts() {
     for (job_name, timeout_minutes) in expected_jobs {
         let job = job_block(&workflow, job_name);
         let expected = timeout_minutes.map_or_else(
-            || "    uses: ./.github/workflows/bindings.yml\n".to_owned(),
-            |minutes| format!("    timeout-minutes: {minutes}\n"),
+            || "    uses: ./.github/workflows/bindings.yml".to_owned(),
+            |minutes| format!("    timeout-minutes: {minutes}"),
         );
         assert!(
-            job.contains(&expected),
+            job.lines()
+                .any(|line| { line.split_once(" #").map_or(line, |(value, _)| value) == expected }),
             "{job_name} should declare {expected:?}"
         );
     }
