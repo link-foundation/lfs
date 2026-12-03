@@ -21,6 +21,9 @@ include = [
     "README.md",
     "LICENSE",
     "CHANGELOG.md",
+    "bindings/README.md",
+    "bindings/abi.md",
+    "bindings/links_fs.h",
 ]
 
 [lib]
@@ -34,6 +37,8 @@ required-features = ["cli"]
 
 [features]
 default = ["cli"]
+# Versioned C ABI for the .NET and JavaScript packages.
+bindings = ["dep:serde", "dep:serde_json"]
 # Command line tool (`lfs`).
 cli = ["dep:clap", "dep:ctrlc"]
 # FUSE driver for Linux and FreeBSD (pure Rust, needs `fusermount3` at
@@ -48,6 +53,8 @@ nfs = ["dep:nfs3_server", "dep:tokio"]
 
 [dependencies]
 links-notation = { version = "0.27", default-features = false }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
 clap = { version = "4.4", features = ["derive", "env"], optional = true }
 # Unmounts cleanly on Ctrl-C and SIGTERM (`lfs mount`).
 ctrlc = { version = "3.4", features = ["termination"], optional = true }

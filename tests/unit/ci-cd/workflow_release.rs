@@ -163,47 +163,51 @@ fn documentation_deploy_publishes_working_pages_root() {
 #[test]
 fn release_workflow_jobs_have_explicit_timeouts() {
     let workflow = release_workflow();
-    let expected_timeouts = [
-        ("detect-changes", 5),
+    let expected_jobs = [
+        ("detect-changes", Some(5)),
         // Docs validation (issue #161): required documents and their sections.
-        ("validate-docs", 5),
+        ("validate-docs", Some(5)),
         // Probes publish credentials before the matrix spends a minute (#163, #167).
-        ("release-preflight", 5),
-        ("changelog", 10),
-        ("version-check", 5),
-        ("secrets-scan", 10),
-        ("fresh-merge", 30),
-        ("docker-build", 60),
-        ("cargo-lock", 5),
-        ("lint", 10),
+        ("release-preflight", Some(5)),
+        ("changelog", Some(10)),
+        ("version-check", Some(5)),
+        ("secrets-scan", Some(10)),
+        ("fresh-merge", Some(30)),
+        ("docker-build", Some(60)),
+        ("cargo-lock", Some(5)),
+        ("lint", Some(10)),
         // Raised from 20 so the step budgets in the test job stay at or below the
         // 70% share the invariant in issue_135.rs enforces. See issue #135.
-        ("test", 30),
+        ("test", Some(30)),
         // Compiles and runs every scripts/*.rs test harness from scratch; the
         // cargo-install of rust-script dominates a cold run. See issue #150.
-        ("script-tests", 20),
-        ("wasm", 15), // WebAssembly build and the blueprint page's API tests.
-        ("coverage", 15),
-        ("build", 10),
-        ("auto-release", 60),
-        ("manual-release", 60),
-        ("docker-publish", 60),
-        ("docker-merge-manifest", 10),
-        ("changelog-pr", 10),
-        ("deploy-docs", 15),
-        ("pipeline-status", 5),
+        ("script-tests", Some(20)),
+        ("wasm", Some(15)), // WebAssembly build and the blueprint page's API tests.
+        ("coverage", Some(15)),
+        ("build", Some(10)),
+        ("auto-release", Some(60)),
+        ("manual-release", Some(60)),
+        ("publish-bindings", None), // Its runner timeouts are checked in issue_135.rs.
+        ("docker-publish", Some(60)),
+        ("docker-merge-manifest", Some(10)),
+        ("changelog-pr", Some(10)),
+        ("deploy-docs", Some(15)),
+        ("pipeline-status", Some(5)),
     ];
 
     let actual_jobs = workflow_job_names(&workflow);
-    let expected_jobs = expected_timeouts
+    let expected_names = expected_jobs
         .iter()
         .map(|(job_name, _)| *job_name)
         .collect::<Vec<_>>();
-    assert_eq!(actual_jobs, expected_jobs);
+    assert_eq!(actual_jobs, expected_names);
 
-    for (job_name, timeout_minutes) in expected_timeouts {
+    for (job_name, timeout_minutes) in expected_jobs {
         let job = job_block(&workflow, job_name);
-        let expected = format!("    timeout-minutes: {timeout_minutes}\n");
+        let expected = timeout_minutes.map_or_else(
+            || "    uses: ./.github/workflows/bindings.yml\n".to_owned(),
+            |minutes| format!("    timeout-minutes: {minutes}\n"),
+        );
         assert!(
             job.contains(&expected),
             "{job_name} should declare {expected:?}"

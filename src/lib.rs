@@ -5,6 +5,8 @@
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
 
+#[cfg(feature = "bindings")]
+mod bindings;
 pub mod chunked;
 pub mod codec;
 pub mod config;

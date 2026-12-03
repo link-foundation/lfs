@@ -14,6 +14,9 @@ link chunks, so the volume does not fragment.
 
 ![The disk-space map of a volume with gaps between files](docs/screenshots/visualizer-gaps.png)
 
+Use the [C# and JavaScript bindings](bindings/README.md) to work with LFS volume
+images directly from .NET, Node, or a browser.
+
 ## Features
 
 - **One store for everything.** Inodes, names, directory entries and

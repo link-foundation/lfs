@@ -1,0 +1,195 @@
+name: Language Bindings
+
+on:
+  pull_request:
+    paths:
+      - 'bindings/**'
+      - 'src/**'
+      - 'examples/bindings_conformance.rs'
+      - 'Cargo.*'
+      - '.github/workflows/bindings.yml'
+      - '.github/workflows/release.yml'
+  workflow_call:
+    inputs:
+      release_version:
+        description: Crate version already released by CI/CD Pipeline
+        type: string
+        required: true
+    secrets:
+      NPM_TOKEN:
+        required: false
+      NUGET_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  GIT_CONFIG_COUNT: '1'
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+  RUSTFLAGS: -Dwarnings
+  RELEASE_VERSION: ${{ inputs.release_version }}
+
+jobs:
+  native:
+    name: Bindings native / ${{ matrix.rid }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {rid: linux-x64, runner: ubuntu-24.04, library: liblinks_fs.so}
+          - {rid: linux-arm64, runner: ubuntu-24.04-arm, library: liblinks_fs.so}
+          - {rid: osx-x64, runner: macos-15-intel, library: liblinks_fs.dylib}
+          - {rid: osx-arm64, runner: macos-15, library: liblinks_fs.dylib}
+          - {rid: win-x64, runner: windows-latest, library: links_fs.dll}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.release_version && format('v{0}', inputs.release_version) || '' }}
+      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master branch @ 2026-10-01
+        with:
+          toolchain: stable
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Build native library and exercise P/Invoke
+        env:
+          LIBRARY: ${{ matrix.library }}
+          RID: ${{ matrix.rid }}
+        run: |
+          cargo rustc --locked --release --no-default-features --features bindings --lib --crate-type cdylib
+          dotnet build bindings/dotnet/Conformance -c Release
+          suite=bindings/dotnet/Conformance/bin/Release/net8.0
+          cp "target/release/$LIBRARY" "$suite/"
+          dotnet "$suite/Conformance.dll" bindings/conformance/fixture.json write file.img memory.img
+          dotnet "$suite/Conformance.dll" bindings/conformance/fixture.json read file.img
+          dotnet "$suite/Conformance.dll" bindings/conformance/fixture.json read memory.img
+          mkdir -p "runtimes/$RID/native"
+          cp "target/release/$LIBRARY" "runtimes/$RID/native/"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bindings-${{ matrix.rid }}
+          path: runtimes/
+          if-no-files-found: error
+          retention-days: 7
+
+  packages:
+    name: Binding packages and cross-language conformance
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.release_version && format('v{0}', inputs.release_version) || '' }}
+      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master branch @ 2026-10-01
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+          components: clippy
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: bindings-*
+          path: native/runtimes
+          merge-multiple: true
+      - name: Build and pack the release artifacts
+        run: |
+          cargo clippy --locked --lib --target wasm32-unknown-unknown --no-default-features --features bindings -- -D warnings
+          cargo rustc --locked --release --lib --no-default-features --features bindings --target wasm32-unknown-unknown --crate-type cdylib
+          bash bindings/package.sh native target/wasm32-unknown-unknown/release/links_fs.wasm dist
+      - name: Install the packages and check on-disk compatibility
+        run: |
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[0].version')
+          npm install --prefix "$RUNNER_TEMP/links-fs-consumer" "./dist/links-fs-$version.tgz" --no-audit --no-fund
+          dotnet build bindings/dotnet/Conformance -c Release -p:BindingVersion="$version" \
+            --source "$PWD/dist" --source https://api.nuget.org/v3/index.json
+          CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked --example bindings_conformance --bin lfs
+          LINKS_FS_NPM_CONSUMER="$RUNNER_TEMP/links-fs-consumer" bash bindings/conformance/matrix.sh \
+            target/debug/examples/bindings_conformance target/debug/lfs \
+            bindings/dotnet/Conformance/bin/Release/net8.0/Conformance.dll
+      - uses: actions/upload-artifact@v7
+        with:
+          name: links-fs-packages
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish NuGet and npm packages
+    needs: packages
+    if: inputs.release_version != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: links-fs-packages
+          path: dist
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Check registry credentials
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          missing=0
+          for token in NPM_TOKEN NUGET_API_KEY; do
+            if [[ -z ${!token} ]]; then
+              echo "::error::Set the $token repository secret to publish the language bindings."
+              missing=1
+            fi
+          done
+          exit "$missing"
+      - name: Publish npm package
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [[ $(npm view "links-fs@$RELEASE_VERSION" version) != "$RELEASE_VERSION" ]]; then
+            npm publish "dist/links-fs-$RELEASE_VERSION.tgz"
+          fi
+      - name: Publish NuGet package
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: dotnet nuget push "dist/LinksFs.$RELEASE_VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  pipeline-status:
+    name: Bindings Pipeline Status
+    needs:
+      - native
+      - packages
+      - publish
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check aggregate pipeline status
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
+          RUN_SHA: ${{ github.sha }}
+          BRANCH_REF: ${{ github.ref_name }}
+        run: bash scripts/check-pipeline-status.sh
